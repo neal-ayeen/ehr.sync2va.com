@@ -65,7 +65,7 @@
   /* ---------- save status next to the search button ---------- */
   const actions = q('.top-actions');
   if (actions && !q('#saveStatus')) actions.insertAdjacentHTML('afterbegin', '<span id="saveStatus" class="save-status" role="status" aria-live="polite" hidden></span>');
-  const STATUS_TEXT = {loading: ['Connecting…', 'busy'], pending: ['Saving…', 'busy'], saving: ['Saving…', 'busy'], saved: ['All changes saved', 'ok'], error: ['Not saved yet — retrying', 'warn'], 'signed-out': ['Signed out', 'warn']};
+  const STATUS_TEXT = {loading: ['Connecting…', 'busy'], pending: ['Saving…', 'busy'], saving: ['Saving…', 'busy'], saved: ['All changes saved', 'ok'], error: ['Not saved yet — retrying', 'warn'], 'signed-out': ['Signed out', 'warn'], 'access-ended': ['Access ended', 'warn']};
   window.addEventListener('sync2ehr:cloud-status', e => {
     const el = q('#saveStatus'); if (!el) return;
     const [text, tone] = STATUS_TEXT[e.detail.state] || ['', ''];
@@ -668,17 +668,23 @@
   /* ---------- training access: show students how long they have (26 days) ---------- */
   function accessInfo(){
     if (!cloudUser) return null;
+    const standard = typeof studentAccessEnds === 'function' ? studentAccessEnds({created_at: cloudUser.createdAt}) : null;
+    if (cloudUser.accessSource) { // the end date the database (or the app's own count) gave at sign-in, extensions included
+      if (cloudUser.accessPermanent) return {permanent: true};
+      if (!cloudUser.accessEnds) return null;
+      const ends = new Date(cloudUser.accessEnds);
+      return {ends, daysLeft: Math.max(0, Math.ceil((ends - Date.now()) / 864e5)), extended: Boolean(standard && ends - standard > 60000)};
+    }
     if (typeof PERMANENT_ACCESS_USER_IDS !== 'undefined' && PERMANENT_ACCESS_USER_IDS.has(cloudUser.id)) return {permanent: true};
-    const ends = typeof studentAccessEnds === 'function' ? studentAccessEnds({created_at: cloudUser.createdAt}) : null;
-    if (!ends) return null;
-    return {ends, daysLeft: Math.max(0, Math.ceil((ends - Date.now()) / 864e5))};
+    if (!standard) return null;
+    return {ends: standard, daysLeft: Math.max(0, Math.ceil((standard - Date.now()) / 864e5))};
   }
   let accessWarned = false;
   function showAccess(){
     const info = accessInfo(), note = q('#accessNote');
     if (note) {
       note.hidden = !info;
-      if (info) note.textContent = info.permanent ? 'Training access: administrator account, no end date.' : `Training access: ${info.daysLeft === 1 ? '1 day' : `${info.daysLeft} days`} left — ends ${info.ends.toLocaleString('en-US', {month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'})} (${typeof STUDENT_ACCESS_DAYS !== 'undefined' ? STUDENT_ACCESS_DAYS : 26} days from when your account was created).`;
+      if (info) note.textContent = info.permanent ? 'Training access: administrator account, no end date.' : `Training access: ${info.daysLeft === 1 ? '1 day' : `${info.daysLeft} days`} left — ends ${info.ends.toLocaleString('en-US', {month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'})} (${info.extended ? 'includes extra time from your administrator' : `${typeof STUDENT_ACCESS_DAYS !== 'undefined' ? STUDENT_ACCESS_DAYS : 26} days from when your account was created`}).`;
       if (info) note.classList.toggle('ending', !info.permanent && info.daysLeft <= 3);
     }
     if (info && !info.permanent && info.daysLeft <= 3 && !accessWarned) {
@@ -687,6 +693,7 @@
     }
   }
   window.addEventListener('sync2ehr:cloud-status', e => { if (e.detail.state === 'saved' || e.detail.state === 'loading') showAccess(); });
+  window.addEventListener('sync2ehr:access', () => showAccess());
   const emailField = q('#profileEmail');
   if (emailField) { emailField.readOnly = true; emailField.title = 'This is the email you sign in with'; }
 

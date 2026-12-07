@@ -75,16 +75,16 @@ function openPrescriptionWorkflow(kind){let workflow={refills:{title:'Refill req
 function page(id){$$('.page').forEach(p=>p.classList.toggle('active',p.id===id));$$('.nav-item[data-page]').forEach(p=>p.classList.toggle('active',p.dataset.page===id));$('#pageTitle').textContent=id==='medical'?'Medical records':id[0].toUpperCase()+id.slice(1);window.scrollTo(0,0)}
 $$('[data-page]').forEach(b=>b.addEventListener('click',()=>page(b.dataset.page)));
 function toast(msg){let t=$('#toast');t.textContent=msg;t.classList.remove('hidden');setTimeout(()=>t.classList.add('hidden'),2700)}
-$$('[data-auth]').forEach(b=>b.onclick=()=>{$('#signInForm').classList.toggle('hidden',b.dataset.auth==='signup');$('#signUpForm').classList.toggle('hidden',b.dataset.auth==='signin');$('#authError').classList.add('hidden')});
+$$('[data-auth]').forEach(b=>b.onclick=()=>{$('#signInForm').classList.toggle('hidden',b.dataset.auth==='signup');$('#signUpForm').classList.toggle('hidden',b.dataset.auth==='signin');$('#authError').classList.add('hidden');$('#signInError')?.classList.add('hidden')});
 $('#signUpForm').onsubmit=async e=>{e.preventDefault();let name=$('#signupName').value.trim(),email=$('#signupEmail').value.trim(),pw=$('#signupPassword').value,confirmPw=$('#confirmPassword').value,err=$('#authError'),button=$('#createAccountButton');if(pw!==confirmPw){err.textContent='Passwords do not match. Please try again.';err.classList.remove('hidden');return}button.disabled=true;button.textContent='Creating account\u2026';err.classList.add('hidden');try{await cloudSignUp(name,email,pw);$('#signUpForm').reset();$('#signUpForm').classList.add('hidden');$('#signInForm').classList.remove('hidden');toast('Account created \u2014 please sign in')}catch(error){let message=String(error.message||'');err.textContent=/rate limit/i.test(message)?'Too many confirmation emails were requested. Please wait and try again, or ask the administrator to enable custom SMTP in Supabase.':/not authorized/i.test(message)?'This email cannot receive confirmation messages yet. Please contact the administrator.':message||'Unable to create account. Please check Supabase Auth settings.';err.classList.remove('hidden')}finally{button.disabled=false;button.innerHTML='Create account <span>\u2192</span>'}};
-$('#signInForm').onsubmit=async e=>{e.preventDefault();let email=$('#loginEmail').value.trim(),pw=$('#loginPassword').value,remember=Boolean($('#rememberMe')?.checked),button=$('#signInForm button[type="submit"]'),label=button?button.innerHTML:'';if(button){button.disabled=true;button.textContent='Signing in\u2026'}try{let resuming=cloudAppStarted,user=await cloudSignIn(email,pw,remember);$('#authView').classList.add('hidden');$('#authView').classList.remove('auth-resume');$('#authResumeNote')?.remove();if(resuming){$('#appView').classList.remove('hidden');applyProfileToUi()}else{startApp(user);cloudAppStarted=true}await bootstrapCloud();toast(resuming?'Signed in again \u2014 your work is being saved':'Signed in \u2014 shared cloud data loaded')}catch(error){toast(error.message||'Incorrect email or password')}finally{if(button){button.disabled=false;button.innerHTML=label}}};
+$('#signInForm').onsubmit=async e=>{e.preventDefault();let email=$('#loginEmail').value.trim(),pw=$('#loginPassword').value,remember=Boolean($('#rememberMe')?.checked),button=$('#signInForm button[type="submit"]'),label=button?button.innerHTML:'';if(button){button.disabled=true;button.textContent='Signing in\u2026'}try{$('#signInError')?.classList.add('hidden');let resuming=cloudAppStarted,user=await cloudSignIn(email,pw,remember);$('#authView').classList.add('hidden');$('#authView').classList.remove('auth-resume');$('#authResumeNote')?.remove();if(resuming){$('#appView').classList.remove('hidden');applyProfileToUi()}else{startApp(user);cloudAppStarted=true}await bootstrapCloud();toast(resuming?'Signed in again \u2014 your work is being saved':'Signed in \u2014 shared cloud data loaded')}catch(error){showSignInError(error.message||'Incorrect email or password.')}finally{if(button){button.disabled=false;button.innerHTML=label}}};
 function startApp(u){$('#authView').classList.add('hidden');$('#appView').classList.remove('hidden');let i=initials(u.name),firstName=u.name.trim().split(/\s+/)[0]||'there';$$('.avatar').forEach(a=>{if(a.textContent==='AM')a.textContent=i});updateDateDisplay();$('#greetingName').textContent=firstName;$('#profileName').value=u.name;$('#profileEmail').value=u.email;$('#profileAvatar').textContent=i;renderPatients();renderSchedule();renderCalendar();renderAppointmentList();renderInvoices();renderPrescriptions();renderReportInvoices()}
 function openModal(type){let f=$('#modalFields'),title=$('#modalTitle');title.textContent=type==='patient'?'Add a new patient':'Schedule appointment';f.innerHTML=type==='patient'?`<label>Patient ID<input value="${String(nextPatientId).padStart(8,'0')}" readonly aria-label="Patient ID"></label><label>First Name<input name="firstName" required placeholder="First name"></label><label>Last Name<input name="lastName" required placeholder="Last name"></label><label>Email address<input name="email" type="email" required placeholder="patient@email.com"></label><label>Phone number<input name="phone" type="tel" required placeholder="(415) 555-0100"></label><label>Date of birth<input name="dob" type="date" required></label><label>Status<select name="status"><option>New</option><option>Checked in</option><option>In consultation</option><option>Complete</option></select></label><label>Primary concern<input name="concern" required placeholder="Reason for visit"></label><label>Check-up time<input name="checkup" type="datetime-local" required></label>`:`<label>Patient<select name="name" required>${patients.map(p=>`<option value="${p.n}">${p.n} \u00B7 ${p.id}</option>`).join('')}</select></label><label>Date & time<input name="time" type="datetime-local" required></label><label>Visit type<select name="type"><option>Follow-up visit</option><option>Annual physical</option><option>Telehealth consultation</option></select></label>`;$('#modal').dataset.type=type;$('#modal').classList.remove('hidden')}
 function openPatientDetails(name){let p=patients.find(x=>x.n===name),f=$('#modalFields'),documents=(p.files||[]);$('#modalTitle').textContent=`Edit ${p.n}`;f.innerHTML=`<div class="detail-banner"><div class="profile-avatar">${p.i}</div><div><b>Patient ID ${p.id}</b><p>Edit patient information below</p></div></div><label>Patient ID<input value="${p.id}" readonly></label><label>Full name<input name="name" value="${p.n}" required></label><label>Email address<input name="email" type="email" value="${p.email}" required></label><label>Phone number<input name="phone" type="tel" value="${p.phone}" required></label><label>Date of birth<input name="dob" type="date" value="${p.dob||''}" required></label><label>Medical record no.<input name="mrn" value="${p.mrn}" required></label><label>Status<select name="status"><option ${p.status==='New'?'selected':''}>New</option><option ${p.status==='Checked in'?'selected':''}>Checked in</option><option ${p.status==='In consultation'?'selected':''}>In consultation</option><option ${p.status==='Complete'?'selected':''}>Complete</option></select></label><label>Primary concern<input name="concern" value="${p.concern}" required></label><label>Next check-up<input name="checkup" type="datetime-local" value="${p.checkup}" required></label><div class="attachment-section"><small>Patient documents</small><div id="patientDocuments" style="display:flex;gap:9px;flex-wrap:wrap">${documents.map((doc,i)=>`<div><button type="button" class="pdf-preview patient-file" data-file="${i}" title="Open ${doc.name}"><span>${doc.name.split('.').pop().toUpperCase().slice(0,4)}</span><b>${doc.name}</b></button><button type="button" class="link-btn delete-patient-file" data-file="${i}">Delete</button></div>`).join('')||'<small>No documents uploaded yet.</small>'}</div></div><label>Upload or replace patient document<input name="patientFile" type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"></label>`;$('#modal').dataset.type='edit-patient';$('#modal').dataset.patientId=p.id;$('#modal').classList.remove('hidden');$$('.patient-file').forEach(btn=>btn.onclick=()=>{let doc=p.files[Number(btn.dataset.file)];if(doc.url)window.open(doc.url,'_blank','noopener');else toast('This file needs to be uploaded again after refreshing the app.')});$$('.delete-patient-file').forEach(btn=>btn.onclick=()=>{p.files.splice(Number(btn.dataset.file),1);savePatients();openPatientDetails(p.n);toast('Patient document deleted')})}
 function openRecordEditor(name){let p=patients.find(x=>x.n===name)||patients[0],f=$('#modalFields');$('#modalTitle').textContent=`Update ${p.n}'s record`;f.innerHTML=`<p class="form-note">Add a clinical note or update the scheduled check-up time.</p><label>Check-up time<input name="checkup" type="datetime-local" value="${p.checkup}" required></label><label>Clinical note<textarea name="note" rows="5" placeholder="Write a progress note, care instruction, or follow-up detail..."></textarea></label>`;$('#modal').dataset.type='record';$('#modal').dataset.patient=p.n;$('#modal').classList.remove('hidden')}
 $('#addPatient').onclick=()=>openModal('patient');$('#addAppointment').onclick=()=>openModal('appointment');$('#newPrescription').onclick=openNewPrescription;$('.close').onclick=()=>$('#modal').classList.add('hidden');$('#modal').onclick=e=>{if(e.target===$('#modal'))$('#modal').classList.add('hidden')};$('#modalForm').onsubmit=e=>{e.preventDefault();let d=new FormData(e.target),type=$('#modal').dataset.type;if(type==='new-invoice'){let id=`INV-2026-${185+invoices.length}`;invoices.unshift({id,patient:d.get('patient'),payer:d.get('payer'),amount:`$${Number(d.get('amount')).toFixed(2)}`,status:d.get('status'),date:'Today',service:d.get('service')});renderInvoices();renderReportInvoices();$('#invoiceFilter').dataset.status='All';$('#invoiceFilter').textContent='All status \u2304';toast(`${id} created for ${d.get('patient')}`)}else if(type==='edit-patient'){let p=patients.find(x=>x.id===$('#modal').dataset.patientId),oldName=p.n;p.n=d.get('name').trim();p.i=initials(p.n);p.email=d.get('email').trim();p.age=d.get('age').trim();p.mrn=d.get('mrn').trim();p.status=d.get('status');p.concern=d.get('concern').trim();p.checkup=d.get('checkup');savePatients();renderPatients();toast(`${oldName}'s patient information was updated`)}else if(type==='patient'){let n=d.get('name').trim(),id=String(nextPatientId).padStart(8,'0');patients.unshift({id,n,i:initials(n),email:d.get('email'),age:d.get('age'),mrn:'MRN-'+(10249+nextPatientId),last:'Not yet seen',checkup:d.get('checkup'),concern:d.get('concern'),status:d.get('status')});nextPatientId++;savePatients();renderPatients();page('patients');toast(`${n} added with Patient ID ${id}`)}else if(type==='record'){let p=patients.find(x=>x.n===$('#modal').dataset.patient);p.checkup=d.get('checkup');if(d.get('note').trim())p.note=d.get('note').trim();savePatients();renderPatients();toast(`${p.n}'s record and check-up time were updated`)}else if(type==='new-rx'){prescriptions.unshift({patient:d.get('patient'),medication:d.get('medication'),directions:d.get('directions'),status:'Active',date:'Today',kind:'active',prescriber:'Dr. Alex Morgan',refills:d.get('refills')+' remaining'});renderPrescriptions();$$('.rx-tab').forEach(x=>x.classList.toggle('active',x.dataset.rxFilter==='active'));toast(`Prescription created for ${d.get('patient')}`)}else if(type==='details'){$('#modal').classList.add('hidden');return}else{let p=patients.find(x=>x.n===d.get('name'));if(p){p.checkup=d.get('time');savePatients();renderPatients()}toast(`Appointment scheduled for ${d.get('name')}`)}$('#modal').classList.add('hidden');e.target.reset()};
 $('#newInvoice').onclick=openNewInvoice;$('#invoiceFilter').onclick=()=>{let next=$('#invoiceFilter').dataset.status==='Pending'?'All':$('#invoiceFilter').dataset.status==='Paid'?'Pending':'Paid';$('#invoiceFilter').dataset.status=next;$('#invoiceFilter').textContent=`${next==='All'?'All status':next} \u2304`;renderInvoices(next)};$$('.billing-stat').forEach(card=>card.onclick=()=>{let filter=card.dataset.billingFilter;if(filter==='claims'){toast('Insurance claims: 28 submitted \u00B7 92% clean claim rate');return}$('#invoiceFilter').dataset.status=filter;$('#invoiceFilter').textContent=`${filter} \u2304`;renderInvoices(filter)});$('#saveProfile').onclick=()=>toast('Profile changes saved');$('#photoUpload').onchange=e=>{let f=e.target.files[0];if(f){let r=new FileReader;r.onload=()=>{$('#profileAvatar').style.backgroundImage=`url(${r.result})`;$('#profileAvatar').textContent='';toast('Profile photo updated')};r.readAsDataURL(f)}};
-$('#logout').onclick=async()=>{if(cloudDirty||cloudSaving){toast('Saving your last changes\u2026');let saved=true;try{await flushCloudSave()}catch(e){saved=false}if((!saved||cloudDirty)&&!confirm('Your last changes have not been saved yet (check your internet connection). Sign out anyway and lose them?'))return}let token=cloudUser?.access_token;if(token)fetch(`${SUPABASE_PROJECT_URL}/auth/v1/logout?scope=local`,{method:'POST',headers:{...publicHeaders(),Authorization:`Bearer ${token}`}}).catch(()=>{});clearCloudSession();cloudUser=null;cloudReady=false;cloudBase=null;cloudBaseSynced=false;cloudDirty=false;cloudAppStarted=false;cloudLastUpdated='';cloudInflight=null;cloudPendingRemote=null;cloudProfile={};cloudProfiles={};stopCloudPolling();clearTimeout(cloudRetryTimer);clearTimeout(cloudSaveTimer);hideCloudLoading();cloudStatus('signed-out');$('#appView').classList.add('hidden');$('#authView').classList.remove('hidden');$('#loginPassword').value='';page('dashboard');toast('You have been signed out')};
+$('#logout').onclick=async()=>{if(cloudDirty||cloudSaving){toast('Saving your last changes\u2026');let saved=true;try{await flushCloudSave()}catch(e){saved=false}if((!saved||cloudDirty)&&!confirm('Your last changes have not been saved yet (check your internet connection). Sign out anyway and lose them?'))return}let token=cloudUser?.access_token;if(token)fetch(`${SUPABASE_PROJECT_URL}/auth/v1/logout?scope=local`,{method:'POST',headers:{...publicHeaders(),Authorization:`Bearer ${token}`}}).catch(()=>{});clearCloudSession();cloudUser=null;cloudReady=false;cloudBase=null;cloudBaseSynced=false;cloudDirty=false;cloudAppStarted=false;cloudLastUpdated='';cloudInflight=null;cloudPendingRemote=null;cloudProfile={};cloudProfiles={};stopCloudPolling();clearInterval(cloudAccessTimer);clearTimeout(cloudRetryTimer);clearTimeout(cloudSaveTimer);hideCloudLoading();cloudStatus('signed-out');$('#appView').classList.add('hidden');$('#authView').classList.remove('hidden');$('#loginPassword').value='';page('dashboard');toast('You have been signed out')};
 $('#patientSearch').oninput=()=>renderPatients();
 $$('.record').forEach(row=>row.onclick=()=>openRecordEditor(row.querySelector('b').textContent));
 $('#calendarPrev').onclick=()=>{calendarDate=new Date(calendarDate.getFullYear(),calendarDate.getMonth()-1,1);renderCalendar()};$('#calendarNext').onclick=()=>{calendarDate=new Date(calendarDate.getFullYear(),calendarDate.getMonth()+1,1);renderCalendar()};$('#calendarToday').onclick=()=>{calendarDate=new Date();renderCalendar()};$$('.calendar-view').forEach(btn=>btn.onclick=()=>{calendarView=btn.dataset.calendarView;renderCalendar()});
@@ -330,10 +330,9 @@ function clearCloudSession(){try{localStorage.removeItem(SESSION_STORAGE_KEY);se
 function tokenExpiry(data){return Math.floor(Date.now()/1000)+Number(data?.expires_in||3600)} // this computer's clock, so a wrong clock can't cause constant renewals
 function setCloudUserFromAuth(data,fallbackEmail='',remember=false){
  let user=data.user||{},meta=user.user_metadata||{},email=user.email||fallbackEmail;
- if(!studentAccessIsCurrent(user)){let ended=studentAccessEnds(user);throw new Error(`Your ${STUDENT_ACCESS_DAYS}-day SynClinic training access has expired${ended?` (it ended on ${ended.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})})`:''}. Please contact the administrator if you need an extension.`)}
  cloudUser={id:user.id,createdAt:user.created_at,access_token:data.access_token,refresh_token:data.refresh_token,expiresAt:tokenExpiry(data),email,name:meta.full_name||String(email).split('@')[0],remember:!!remember};
  cloudProfile={...cloudProfile,name:cloudUser.name,email:cloudUser.email};
- cloudSessionExpired=false;storeCloudSession();
+ cloudSessionExpired=false; // the session is stored once training access is confirmed (confirmTrainingAccess)
  return {name:cloudUser.name,email:cloudUser.email};
 }
 /* Every request gives up after a while, so one stuck request can never freeze saving. */
@@ -402,6 +401,7 @@ async function cloudRequest(path,options={},retried=false){
    }
    handleSessionExpired();throw new Error(SESSION_EXPIRED_MESSAGE);
   }
+  if(authed&&(result.status===403||/row-level security|row level security|42501/i.test(message+' '+(data?.code||'')))){message='The shared clinic did not accept this (your training access may have ended).';checkTrainingAccess(true)}
   if(/invalid login credentials/i.test(message))message='Incorrect email or password.';
   if(/email not confirmed/i.test(message))message='Please confirm your email address first (check your inbox), then sign in.';
   let error=new Error(message);error.status=result.status;throw error;
@@ -415,9 +415,11 @@ async function restoreCloudSession(){
  if($('#rememberMe'))$('#rememberMe').checked=!!saved.remember;
  try{
   let data=await requestRefresh(saved.refresh_token),user=setCloudUserFromAuth(data,saved.email,saved.remember);
+  storeCloudSession(); // the renewed sign-in replaces the old one, so keep it even if the next step fails
   shareRotatedTokens({email:cloudUser.email,oldRefresh:saved.refresh_token,access_token:cloudUser.access_token,refresh_token:cloudUser.refresh_token,expiresAt:cloudUser.expiresAt});
-  $('#authView').classList.add('hidden');startApp(user);cloudAppStarted=true;await bootstrapCloud();
- }catch(error){if(error.message==='SESSION_EXPIRED'||/training access has expired/i.test(error.message))clearCloudSession();if(/training access has expired/i.test(error.message))toast(error.message);else if(error.message!=='SESSION_EXPIRED')toast(`Couldn't restore your session: ${error.message} Please sign in.`)}
+  try{await confirmTrainingAccess()}catch(error){if(error.code==='ACCESS_ENDED')clearCloudSession();cloudUser=null;throw error}
+  $('#authView').classList.add('hidden');startApp(user);cloudAppStarted=true;scheduleAccessCheck();await bootstrapCloud();
+ }catch(error){if(error.message==='SESSION_EXPIRED')clearCloudSession();if(error.code)showSignInError(error.message);else if(error.message!=='SESSION_EXPIRED')showSignInError(`Couldn't restore your session: ${error.message} Please sign in.`)}
  finally{if(button){button.disabled=false;button.innerHTML=label}}
 }
 
@@ -541,7 +543,11 @@ async function loadCloudState({silent=false,checkOnly=false}={}){
   if(!silent)toast('Shared Supabase data loaded');
   return true;
  }
- if(!checkOnly)await saveCloudState(true);
+ if(!checkOnly){
+  let info=await fetchTrainingAccess(); // the database hides the clinic once training access has ended
+  if(info&&!info.unknown&&!info.allowed){applyTrainingAccess(info);handleAccessEnded();let error=new Error(accessEndedMessage());error.code='ACCESS_ENDED';throw error}
+  await saveCloudState(true);
+ }
  return false;
 }
 async function writeCloudState(data,expectedStamp){
@@ -566,7 +572,7 @@ async function writeCloudState(data,expectedStamp){
 function wait(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
 async function saveCloudState(force=false){
  if(!force&&(!cloudReady||cloudApplying))return;
- if(!cloudUser)return;
+ if(!cloudUser||cloudAccessEnded)return;
  if(cloudSaving){cloudSaveAgain=true;return cloudSaving}
  cloudSaving=(async()=>{
   cloudStatus('saving');
@@ -604,14 +610,14 @@ async function saveCloudState(force=false){
   }
   throw new Error('Many students saved at the same moment.');
  })().catch(error=>{
-  cloudStatus(cloudSessionExpired?'signed-out':'error',error.message);
-  if(!cloudSessionExpired&&cloudUser){cloudRetryDelay=Math.min(60000,(cloudRetryDelay||3000)*2);clearTimeout(cloudRetryTimer);cloudRetryTimer=setTimeout(()=>{if(cloudDirty)saveCloudState().catch(()=>{})},cloudRetryDelay*(0.6+Math.random()*0.8))}
+  cloudStatus(cloudSessionExpired?'signed-out':cloudAccessEnded?'access-ended':'error',error.message);
+  if(!cloudSessionExpired&&!cloudAccessEnded&&cloudUser){cloudRetryDelay=Math.min(60000,(cloudRetryDelay||3000)*2);clearTimeout(cloudRetryTimer);cloudRetryTimer=setTimeout(()=>{if(cloudDirty)saveCloudState().catch(()=>{})},cloudRetryDelay*(0.6+Math.random()*0.8))}
   throw error;
  }).finally(()=>{cloudSaving=null;if(cloudSaveAgain||cloudDirty){cloudSaveAgain=false;if(cloudDirty&&cloudReady&&!cloudRetryDelay)queueCloudSave(false)}else applyPendingRemoteState()});
  return cloudSaving;
 }
 function queueCloudSave(isEdit=true){
- if(cloudApplying)return;
+ if(cloudApplying||cloudAccessEnded)return;
  if(isEdit)cloudEditSeq++;
  if(!cloudReady){if(cloudBase&&isEdit)cloudDirty=true;return}
  cloudDirty=true;cloudStatus('pending');
@@ -635,8 +641,8 @@ async function bootstrapCloud(){
   cloudStatus('loading');await loadCloudState({silent:true});cloudReady=true;hideCloudLoading();
   cloudStatus(cloudDirty?'pending':'saved');if(cloudDirty)queueCloudSave(false);scheduleCloudPoll();
  }catch(error){
-  cloudStatus(cloudSessionExpired?'signed-out':'error',error.message);
-  if(cloudSessionExpired){hideCloudLoading();return}
+  cloudStatus(cloudSessionExpired?'signed-out':cloudAccessEnded?'access-ended':'error',error.message);
+  if(cloudSessionExpired||cloudAccessEnded){hideCloudLoading();return}
   if(first)showCloudLoading({title:'Can’t reach the shared clinic yet',body:`${error.message} Trying again in 10 seconds.`,retry:true});
   else toast(`Shared data is not connected yet: ${error.message} Retrying…`);
   clearTimeout(cloudRetryTimer);cloudRetryTimer=setTimeout(()=>{if(cloudUser&&!cloudReady)bootstrapCloud()},10000);
@@ -674,7 +680,81 @@ function patientVisitSummary(p){
 async function cloudSignUp(name,email,password){let data=await cloudRequest(`${SUPABASE_PROJECT_URL}/auth/v1/signup`,{method:'POST',headers:publicHeaders(),body:JSON.stringify({email,password,data:{full_name:name}})});return data}
 function studentAccessEnds(user={}){let createdAt=Date.parse(user.created_at||user.createdAt||'');return Number.isFinite(createdAt)?new Date(createdAt+STUDENT_ACCESS_DAYS*24*60*60*1000):null}
 function studentAccessIsCurrent(user={}){if(PERMANENT_ACCESS_USER_IDS.has(user.id))return true;let createdAt=Date.parse(user.created_at||'');return Number.isFinite(createdAt)&&createdAt>=Date.now()-STUDENT_ACCESS_DAYS*24*60*60*1000}
-async function cloudSignIn(email,password,remember=false){let data=await cloudRequest(`${SUPABASE_PROJECT_URL}/auth/v1/token?grant_type=password`,{method:'POST',headers:publicHeaders(),body:JSON.stringify({email,password})});return setCloudUserFromAuth(data,email,remember)}
+/* ===== 26-day training access (Dec 2026) ===========================================
+   The database now enforces the rule (installed with "2-install-26-day-rule.sql"): once a
+   student's 26 days are over, it stops showing or saving the clinic and its files, even for
+   someone who stays signed in. The app asks the database at sign-in, so extensions given by the
+   administrator count. Until that rule is installed, the app counts the 26 days itself. */
+var cloudAccessEnded=false,cloudAccessTimer=null,cloudAccessChecking=null;
+function accessDateLabel(ms){return new Date(ms).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}
+function accessEndedMessage(){let ends=cloudUser?.accessEnds;return `Your ${STUDENT_ACCESS_DAYS}-day SynClinic training access has expired${ends?` (it ended on ${accessDateLabel(ends)})`:''}. Please contact the administrator if you need an extension.`}
+/* The database's answer; null when the rule is not installed yet; {unknown:true} when it can't be reached. */
+async function fetchTrainingAccess(){
+ if(!cloudUser?.access_token)return {unknown:true};
+ try{await ensureCloudToken()}catch(e){if(e.message==='SESSION_EXPIRED')handleSessionExpired();return {unknown:true}}
+ let result;
+ try{result=await cloudFetch(`${SUPABASE_REST_URL}/rpc/sync2ehr_my_access`,{method:'POST',headers:cloudHeaders(),body:'{}'},15000)}catch(e){return {unknown:true}}
+ if(result.ok&&result.data&&typeof result.data==='object'&&'allowed' in result.data)return result.data;
+ if(result.status===404||/PGRST202|could not find the function/i.test(JSON.stringify(result.data||'')))return null;
+ return {unknown:true};
+}
+/* Records the end date on cloudUser and returns 'allowed', 'ended' or 'unconfirmed'. */
+function applyTrainingAccess(info){
+ if(!cloudUser)return 'unconfirmed';
+ if(info&&!info.unknown){
+  let ends=info.ends_at?Date.parse(info.ends_at):NaN;
+  Object.assign(cloudUser,{accessSource:'database',accessPermanent:Boolean(info.permanent),accessEnds:Number.isFinite(ends)?ends:null});
+  return info.allowed?'allowed':'ended';
+ }
+ let user={id:cloudUser.id,created_at:cloudUser.createdAt},ends=studentAccessEnds(user),permanent=PERMANENT_ACCESS_USER_IDS.has(cloudUser.id);
+ Object.assign(cloudUser,{accessSource:'app',accessPermanent:permanent,accessEnds:permanent||!ends?null:ends.getTime()});
+ if(studentAccessIsCurrent(user))return 'allowed';
+ return info?.unknown?'unconfirmed':'ended';
+}
+async function confirmTrainingAccess(){
+ let verdict=applyTrainingAccess(await fetchTrainingAccess());
+ if(verdict==='allowed'){cloudAccessEnded=false;$('#accessEnded')?.setAttribute('hidden','');return}
+ let error=new Error(verdict==='ended'?accessEndedMessage():'We couldn’t confirm your training access just now. Please check your internet connection and try again in a moment.');
+ error.code=verdict==='ended'?'ACCESS_ENDED':'ACCESS_UNCONFIRMED';throw error;
+}
+/* While signed in: look again once the end date passes (an extension may have been given),
+   and whenever the database refuses something. */
+function scheduleAccessCheck(){clearInterval(cloudAccessTimer);cloudAccessTimer=setInterval(()=>checkTrainingAccess(false),5*60*1000)}
+async function checkTrainingAccess(force=true){
+ if(!cloudUser||cloudAccessEnded||cloudSessionExpired)return;
+ if(!force&&(cloudUser.accessPermanent||!cloudUser.accessEnds||Date.now()<cloudUser.accessEnds))return;
+ if(cloudAccessChecking)return cloudAccessChecking;
+ cloudAccessChecking=(async()=>{
+  let info=await fetchTrainingAccess();
+  if(!cloudUser||cloudSessionExpired||info?.unknown)return; // can't tell right now: the database still protects the data
+  if(applyTrainingAccess(info)==='ended')handleAccessEnded();
+  try{window.dispatchEvent(new CustomEvent('sync2ehr:access',{detail:{ends:cloudUser?.accessEnds||null,permanent:Boolean(cloudUser?.accessPermanent)}}))}catch(e){}
+ })().finally(()=>{cloudAccessChecking=null});
+ return cloudAccessChecking;
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkTrainingAccess(false)});
+function handleAccessEnded(){
+ if(cloudAccessEnded)return;
+ let unsaved=Boolean(cloudDirty||cloudSaving);
+ cloudAccessEnded=true;cloudReady=false;cloudDirty=false;stopCloudPolling();clearTimeout(cloudRetryTimer);clearTimeout(cloudSaveTimer);clearInterval(cloudAccessTimer);clearCloudSession();hideCloudLoading();
+ cloudStatus('access-ended');
+ let el=$('#accessEnded');
+ if(!el){
+  document.body.insertAdjacentHTML('beforeend','<div id="accessEnded" class="cloud-loading access-ended" role="alertdialog" aria-modal="true" aria-labelledby="accessEndedTitle" aria-describedby="accessEndedBody"><div class="cloud-loading-box"><span class="access-ended-icon" aria-hidden="true"></span><b id="accessEndedTitle">Your training access has ended</b><p id="accessEndedBody"></p><p class="access-ended-note"></p><button type="button" class="primary">Back to sign in</button></div></div>');
+  el=$('#accessEnded');el.querySelector('button').onclick=accessEndedSignOut;
+ }
+ el.querySelector('#accessEndedBody').textContent=accessEndedMessage();
+ el.querySelector('.access-ended-note').textContent=unsaved?'Your last change could not be saved because your access had already ended. Everything you saved before then stays in the class clinic.':'Everything you saved before then stays in the class clinic.';
+ el.hidden=false;setTimeout(()=>el.querySelector('button')?.focus(),0);
+}
+function accessEndedSignOut(){
+ let token=cloudUser?.access_token,done=()=>location.reload();
+ cloudUser=null; // nothing left to save, so leaving the page asks nothing
+ if(!token)return done();
+ fetch(`${SUPABASE_PROJECT_URL}/auth/v1/logout?scope=local`,{method:'POST',headers:{...publicHeaders(),Authorization:`Bearer ${token}`}}).catch(()=>{}).finally(done);
+}
+function showSignInError(message){let el=$('#signInError');if(el){el.textContent=message;el.classList.remove('hidden')}else toast(message)}
+async function cloudSignIn(email,password,remember=false){let data=await cloudRequest(`${SUPABASE_PROJECT_URL}/auth/v1/token?grant_type=password`,{method:'POST',headers:publicHeaders(),body:JSON.stringify({email,password})});let previous=cloudUser,user=setCloudUserFromAuth(data,email,remember);try{await confirmTrainingAccess()}catch(error){cloudUser=previous;throw error}storeCloudSession();scheduleAccessCheck();return user}
 function cloneCloud(value){return JSON.parse(JSON.stringify(value||null))}
 function storagePath(path){return String(path||'').split('/').map(encodeURIComponent).join('/')}
 function safeUploadName(name){return String(name||'file').normalize('NFKD').replace(/[^\w.\-]+/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'')||'file'}

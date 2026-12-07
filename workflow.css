@@ -155,3 +155,15 @@ label.filter.wf-select-label{cursor:default}
 .access-note{margin:4px 0 14px;padding:10px 12px;border-radius:10px;background:rgba(11,127,115,.07);border:1px solid rgba(11,127,115,.16);font-size:13px;color:var(--g-ink-2,#33494f)}
 .access-note.ending{background:rgba(230,163,59,.14);border-color:rgba(195,132,27,.28);color:#7a5210}
 #profileEmail[readonly]{background:rgba(15,42,46,.04);cursor:default}
+
+/* training access ended (Dec 2026): shown over everything, the only way on is back to sign in */
+.cloud-loading.access-ended{z-index:400;background:rgba(15,42,46,.45)}
+.access-ended .cloud-loading-box{max-width:min(420px,calc(100% - 32px));gap:10px;padding:30px 26px 26px}
+.access-ended-icon{width:46px;height:46px;border-radius:50%;background:rgba(230,163,59,.16);position:relative}
+.access-ended-icon::before{content:'';position:absolute;inset:12px;border:2.5px solid #c3841b;border-radius:50%}
+.access-ended-icon::after{content:'';position:absolute;left:22px;top:16px;width:2.5px;height:9px;background:#c3841b;border-radius:2px;box-shadow:3px 7px 0 -0.5px transparent}
+.access-ended .cloud-loading-box b{font-size:18px}
+.access-ended .cloud-loading-box p{font-size:14px;line-height:1.5}
+.access-ended .access-ended-note{font-size:13px;color:var(--g-muted,#4b6268)}
+.access-ended .cloud-loading-box button{margin-top:8px;min-width:180px}
+#signInError:not(.hidden){margin:-8px 0 16px;padding:10px 12px;border-radius:9px;background:#fdf0ed;border:1px solid #f3d2ca;line-height:1.45}
