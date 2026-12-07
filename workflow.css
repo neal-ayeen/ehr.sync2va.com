@@ -145,3 +145,13 @@ label.filter.wf-select-label{cursor:default}
 .cloud-spinner{width:28px;height:28px;border-radius:50%;border:3px solid rgba(11,127,115,.18);border-top-color:var(--g-sea,#097468);animation:cloudspin .9s linear infinite}
 @keyframes cloudspin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.cloud-spinner{animation:none}}
+
+/* December 2026: refill reviews, pharmacy message work log, training access line */
+.pharmacy-message-log{margin:12px 0;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.55);border:1px solid var(--g-hair,rgba(15,42,46,.09))}
+.pharmacy-message-log ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:8px;font-size:12.5px}
+.pharmacy-message-log li span{display:block;font-size:11px;color:var(--g-faint,#566d73);margin-bottom:2px}
+.pharmacy-message-work h4{margin:16px 0 6px}
+.wf-refill-count[hidden]{display:none}
+.access-note{margin:4px 0 14px;padding:10px 12px;border-radius:10px;background:rgba(11,127,115,.07);border:1px solid rgba(11,127,115,.16);font-size:13px;color:var(--g-ink-2,#33494f)}
+.access-note.ending{background:rgba(230,163,59,.14);border-color:rgba(195,132,27,.28);color:#7a5210}
+#profileEmail[readonly]{background:rgba(15,42,46,.04);cursor:default}

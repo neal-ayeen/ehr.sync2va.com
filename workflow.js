@@ -42,8 +42,10 @@
     const btn = q('#modalForm > button[type="submit"]');
     if (!btn || !modalEl) return;
     const type = modalEl.dataset.type;
+    const custom = {'wf-refill': 'Save decision', 'pharmacy-message-work': 'Save update'};
     if (type === 'details' || type === 'wf-panel') btn.textContent = 'Close';
-    else if (btn.textContent === 'Close') btn.textContent = 'Save details';
+    else if (custom[type]) btn.textContent = custom[type];
+    else if (btn.textContent === 'Close' || Object.values(custom).includes(btn.textContent)) btn.textContent = 'Save details';
     if (modalEl.classList.contains('hidden')) modalDirty = false;
   }
   if (modalEl) new MutationObserver(syncModalButton).observe(modalEl, {attributes: true, attributeFilter: ['class', 'data-type']});
@@ -590,12 +592,111 @@
   ['#reportFrom', '#reportTo', '#reportProvider', '#reportStatus'].forEach(id => q(id)?.addEventListener('change', () => showStudentReport(activeStudentReport, activeStudentMetric)));
   q('#reportPatientName')?.addEventListener('input', () => showStudentReport(activeStudentReport, activeStudentMetric));
 
+  /* ---------- refill requests: a real review with a decision (Dec 2026) ---------- */
+  const REFILL_DECISIONS = ['Pending Review', 'Approved', 'Denied', 'Sent to Provider', 'Needs Appointment'];
+  const drugName = t => String(t || '').trim().toLowerCase().split(/\s+/)[0];
+  const refillRx = r => prescriptions.find(rx => rx && rx.patient === r.patient && rx.kind !== 'history' && drugName(rx.medication) && drugName(rx.medication) === drugName(r.medication));
+  const actorName = () => (cloudUser && (cloudUser.name || cloudUser.email)) || 'Staff';
+  function refillLog(r){
+    const log = Array.isArray(r.log) ? r.log : [];
+    return log.length ? `<div class="pharmacy-message-log"><b>Review history</b><ul>${log.slice().reverse().map(x => `<li><span>${esc(x.date)} · ${esc(x.by)} · ${esc(x.status)}${x.refills != null && x.status === 'Approved' ? ` · ${esc(x.refills)} refill(s)` : ''}</span>${esc(x.note || '')}</li>`).join('')}</ul></div>` : '';
+  }
+  function openRefillReview(index){
+    const r = refillRequests[index]; if (!r) return;
+    const rx = refillRx(r), p = patients.find(x => x.n === r.patient);
+    q('#modalTitle').textContent = `Refill request · ${r.medication}`;
+    q('#modalFields').innerHTML = `<div class="detail-grid">
+        <div><small>Patient</small><b>${esc(r.patient)}</b></div>
+        <div><small>Medication</small><b>${esc(r.medication)}</b></div>
+        <div><small>Requested</small><b>${esc(dayLabel(r.requestedDate))}</b></div>
+        <div><small>Last filled</small><b>${esc(r.lastFilled || '—')}</b></div>
+        <div><small>Refills left</small><b>${esc(r.refillsLeft ?? '—')}</b></div>
+        <div><small>Status</small><b>${esc(r.status || 'Pending Review')}</b></div>
+        <div><small>Pharmacy</small><b>${esc(rx?.pharmacy || p?.preferredPharmacy || 'Not set')}</b></div>
+        <div><small>Prescription on file</small><b>${rx ? `${esc(rx.medication)} · ${esc(rx.refills || '')}` : 'None found'}</b></div>
+      </div>
+      ${refillLog(r)}
+      <div class="rx-modal-grid">
+        <label>Decision<select name="decision">${REFILL_DECISIONS.map(x => `<option ${x === (r.status || 'Pending Review') ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+        <label class="wf-refill-count">Refills to authorize<select name="refills">${[0, 1, 2, 3, 4, 5].map(n => `<option ${n === 1 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      </div>
+      <label>Note<textarea name="note" maxlength="1000" placeholder="Required when denying, e.g. Patient must be seen first; last A1c over 6 months ago."></textarea></label>
+      <p class="form-note wf-refill-help"></p>
+      ${rx ? '' : `<p class="form-note">No active prescription for ${esc(r.medication)} is on file for ${esc(r.patient)}. <button type="button" class="secondary" id="wfRefillNewRx">Create prescription</button></p>`}`;
+    modalEl.dataset.type = 'wf-refill';
+    modalEl.dataset.refillKey = r._rid || `#${index}`;
+    modalEl.classList.remove('hidden'); modalDirty = false;
+    const decision = q('#modalFields [name="decision"]'), count = q('#modalFields .wf-refill-count'), help = q('#modalFields .wf-refill-help');
+    const sync = () => {
+      const v = decision.value; count.hidden = v !== 'Approved';
+      help.textContent = {Approved: rx ? `The prescription on file gets the authorized refills and is sent to ${rx.pharmacy || 'the pharmacy'}.` : 'No prescription on file to update: create one first, or approve to record the decision only.', Denied: 'Add the reason in the note. The pharmacy will be told the refill was denied.', 'Sent to Provider': 'Use this when the provider must decide. The request stays on the task list.', 'Needs Appointment': 'After saving, a booking form opens for this patient.', 'Pending Review': 'Leave as pending if you need more information.'}[v] || '';
+    };
+    const note = q('#modalFields [name="note"]');
+    decision.onchange = () => { note.setCustomValidity(''); sync(); }; sync();
+    note.addEventListener('input', () => note.setCustomValidity(''));
+    q('#wfRefillNewRx')?.addEventListener('click', () => { if (leaveModal()) { openPrescriptionFor(r.patient); const med = q('#modalFields [name="medication"]'); if (med) med.value = r.medication; } });
+  }
+  document.addEventListener('submit', e => {
+    if (!e.target || e.target.id !== 'modalForm' || modalEl.dataset.type !== 'wf-refill') return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const f = e.target, key = modalEl.dataset.refillKey || '';
+    const r = key.startsWith('#') ? refillRequests[Number(key.slice(1))] : refillRequests.find(x => x && x._rid === key);
+    if (!r) { toast('This refill request was changed by someone else. Close this window and open it again.'); return; }
+    const decision = f.querySelector('[name="decision"]').value, noteEl = f.querySelector('[name="note"]'), note = noteEl.value.trim(), refills = Number(f.querySelector('[name="refills"]').value || 0);
+    noteEl.setCustomValidity('');
+    if (decision === 'Denied' && !note) { noteEl.setCustomValidity('Add the reason for denying this refill.'); noteEl.reportValidity(); return; }
+    const rx = refillRx(r);
+    r.status = decision;
+    r.log = [...(Array.isArray(r.log) ? r.log : []), {date: todayLabel(), by: actorName(), status: decision, note, refills: decision === 'Approved' ? refills : undefined}];
+    let message = `Refill request updated: ${decision}`;
+    if (decision === 'Approved') {
+      r.refillsLeft = String(refills); r.approvedOn = todayLabel();
+      if (rx) { rx.refills = refills === 1 ? '1 refill remaining' : `${refills} refills remaining`; rx.status = 'Sent'; rx.kind = 'active'; message = `Refill approved — ${rx.medication} for ${r.patient} sent to ${rx.pharmacy || 'the pharmacy'} with ${rx.refills}`; }
+      else message = 'Refill approved (no prescription on file was changed)';
+    }
+    closeModal(); modalDirty = false;
+    renderPrescriptions(activeErxTab); // saves the change
+    toast(message);
+    if (decision === 'Needs Appointment') setTimeout(() => openAppointmentFor({patient: r.patient}), 50);
+  }, true);
+  const baseRenderRx = renderPrescriptions;
+  renderPrescriptions = function(tab = activeErxTab){
+    baseRenderRx(tab);
+    qa('#prescriptions .erx-refill-row').forEach(row => row.onclick = () => openRefillReview(Number(row.dataset.refill)));
+  };
+
+  /* ---------- training access: show students how long they have (26 days) ---------- */
+  function accessInfo(){
+    if (!cloudUser) return null;
+    if (typeof PERMANENT_ACCESS_USER_IDS !== 'undefined' && PERMANENT_ACCESS_USER_IDS.has(cloudUser.id)) return {permanent: true};
+    const ends = typeof studentAccessEnds === 'function' ? studentAccessEnds({created_at: cloudUser.createdAt}) : null;
+    if (!ends) return null;
+    return {ends, daysLeft: Math.max(0, Math.ceil((ends - Date.now()) / 864e5))};
+  }
+  let accessWarned = false;
+  function showAccess(){
+    const info = accessInfo(), note = q('#accessNote');
+    if (note) {
+      note.hidden = !info;
+      if (info) note.textContent = info.permanent ? 'Training access: administrator account, no end date.' : `Training access: ${info.daysLeft === 1 ? '1 day' : `${info.daysLeft} days`} left — ends ${info.ends.toLocaleString('en-US', {month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'})} (${typeof STUDENT_ACCESS_DAYS !== 'undefined' ? STUDENT_ACCESS_DAYS : 26} days from when your account was created).`;
+      if (info) note.classList.toggle('ending', !info.permanent && info.daysLeft <= 3);
+    }
+    if (info && !info.permanent && info.daysLeft <= 3 && !accessWarned) {
+      accessWarned = true;
+      setTimeout(() => toast(`Your training access ends in ${info.daysLeft <= 1 ? 'less than a day' : `${info.daysLeft} days`} (${info.ends.toLocaleDateString('en-US', {month: 'short', day: 'numeric'})}). Ask your coach if you need more time.`), 2500);
+    }
+  }
+  window.addEventListener('sync2ehr:cloud-status', e => { if (e.detail.state === 'saved' || e.detail.state === 'loading') showAccess(); });
+  const emailField = q('#profileEmail');
+  if (emailField) { emailField.readOnly = true; emailField.title = 'This is the email you sign in with'; }
+
   /* ---------- keep everything fresh ---------- */
   const basePage = page;
   page = function(id){
     basePage(id);
     if (id === 'billing') updateBillingStats();
     if (id === 'reports') showStudentReport(activeStudentReport, activeStudentMetric);
+    if (id === 'profile') showAccess();
   };
   const baseSync = syncConnectedViews;
   syncConnectedViews = function(){ baseSync(); if (q('#appointments.active')) renderAppointmentList(); };

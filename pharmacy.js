@@ -6,8 +6,9 @@
    line. app.js itself is not modified.
 
    Administrators: add pharmacies; add and edit pharmacy messages.
-   Everyone else:  browse the pharmacy directory (phone / fax / address) and
-                   open pharmacy messages read-only.
+   Everyone:       browse the pharmacy directory (phone / fax / address) and
+                   work pharmacy messages: set the status and record the action
+                   taken (Dec 2026). Every action is kept in the message's log.
 
    Note: the admin check below runs in the browser. The shared data row in
    Supabase is only protected if its row-level security rules say so.
@@ -36,6 +37,12 @@
   const today = () => new Date().toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'});
   const newId = prefix => `${prefix}-${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2,5).toUpperCase()}`;
   const byName = name => { const key = String(name || '').trim().toLowerCase(); return pharmacies.find(p => p.name.toLowerCase() === key); };
+  const actor = () => (typeof cloudUser !== 'undefined' && cloudUser && (cloudUser.name || cloudUser.email)) || 'Staff';
+  function historyHtml(m){
+    const log = Array.isArray(m.log) ? m.log : [];
+    if (!log.length) return '';
+    return `<div class="pharmacy-message-log"><b>Actions taken</b><ul>${log.slice().reverse().map(x => `<li><span>${esc(x.date)} · ${esc(x.by)} · ${esc(x.status)}</span>${esc(x.note)}</li>`).join('')}</ul></div>`;
+  }
 
   /* Give every message a stable id so edits never depend on list position.
      Ids for older messages come from their position, so every browser assigns the same ones. */
@@ -255,7 +262,8 @@
         <label>Pharmacy<select name="pharmacy" required>${pharmacyOptions(m.pharmacy)}</select></label>
         <label>Received<input value="${esc(m.received || (existing ? 'Not recorded' : 'Today'))}" readonly></label>
       </div>
-      <label>Message from the pharmacy<textarea name="details" maxlength="2000" placeholder="What the pharmacy is asking or reporting, e.g. the dose on the prescription does not match the patient's last fill.">${esc(m.details || '')}</textarea></label>`;
+      <label>Message from the pharmacy<textarea name="details" maxlength="2000" placeholder="What the pharmacy is asking or reporting, e.g. the dose on the prescription does not match the patient's last fill.">${esc(m.details || '')}</textarea></label>
+      ${existing ? `${historyHtml(m)}<label>Action taken (optional)<textarea name="note" maxlength="1000" placeholder="e.g. Called the pharmacy and confirmed the dose with Dr. Morgan."></textarea></label>` : ''}`;
     $('#modal').dataset.messageId = existing ? existing.id : '';
     openModalOf(existing ? 'pharmacy-message-edit' : 'pharmacy-message-new');
   }
@@ -274,17 +282,37 @@
         <div><small>Status</small><b>${esc(m.status)}</b></div>
         <div><small>Received</small><b>${esc(m.received || 'Not recorded')}</b></div>
       </div>
-      <div class="export-note pharmacy-message-text"><b>Message from the pharmacy</b>\n${esc(m.details || 'No message text was added.')}</div>`;
-    openModalOf('details');
+      <div class="export-note pharmacy-message-text"><b>Message from the pharmacy</b>\n${esc(m.details || 'No message text was added.')}</div>
+      ${historyHtml(m)}
+      <div class="pharmacy-message-work"><h4>Work this message</h4>
+        <div class="rx-modal-grid"><label>Status<select name="status">${options(STATUSES, m.status || 'Open')}</select></label></div>
+        <label>Action taken<textarea name="note" required maxlength="1000" placeholder="e.g. Called ${esc(m.pharmacy || 'the pharmacy')} and confirmed the dose; sent to the provider for approval."></textarea></label>
+        <p class="form-note">Set the status to Closed once the pharmacy's question is answered.</p>
+      </div>`;
+    $('#modal').dataset.messageId = m.id;
+    openModalOf('pharmacy-message-work');
   }
 
   /* ---------- saving the forms ---------- */
   $('#modalForm').addEventListener('submit', e => {
     const type = $('#modal').dataset.type;
-    if (!['pharmacy-add', 'pharmacy-message-new', 'pharmacy-message-edit'].includes(type)) return;
+    if (!['pharmacy-add', 'pharmacy-message-new', 'pharmacy-message-edit', 'pharmacy-message-work'].includes(type)) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    if (!isAdmin()) { $('#modal').classList.add('hidden'); toast('Administrator access is required'); return; }
     const d = new FormData(e.target), val = k => String(d.get(k) || '').trim();
+    if (type === 'pharmacy-message-work') {
+      giveMessageIds(pharmacyMessages);
+      const m = pharmacyMessages.find(x => x.id === $('#modal').dataset.messageId);
+      if (!m) { toast('This message was changed or removed by someone else. Close this window and open it again.'); return; }
+      const status = val('status') || m.status, note = val('note');
+      m.status = status;
+      m.log = [...(Array.isArray(m.log) ? m.log : []), {date: today(), by: actor(), status, note}];
+      activeErxTab = 'Pharmacy Messages';
+      renderPrescriptions(activeErxTab);
+      $('#modal').classList.add('hidden');
+      toast(status === 'Closed' ? 'Pharmacy message closed' : `Pharmacy message updated (${status})`);
+      return;
+    }
+    if (!isAdmin()) { $('#modal').classList.add('hidden'); toast('Administrator access is required'); return; }
 
     if (type === 'pharmacy-add') {
       const name = val('name');
@@ -303,6 +331,7 @@
         const m = pharmacyMessages.find(x => x.id === $('#modal').dataset.messageId);
         if (!m) { toast('This message was changed or removed by someone else. Close this form and open it again.'); return; }
         Object.assign(m, fields);
+        if (val('note')) m.log = [...(Array.isArray(m.log) ? m.log : []), {date: today(), by: actor(), status: fields.status, note: val('note')}];
         toast('Pharmacy message updated');
       }
       activeErxTab = 'Pharmacy Messages';
